@@ -17,15 +17,21 @@ This complete sketch waits up to 10 milliseconds for an input to go low. On an A
 ```cpp
 #include <TimeoutTask.h>
 
+#ifdef LED_BUILTIN
+const int ledPin = LED_BUILTIN;
+#else
+const int ledPin = 2; // Generic ESP32: choose a suitable output for your board.
+#endif
+
 const int inputPin = 4;
 bool pressed() { return digitalRead(inputPin) == LOW; }
-void success() { digitalWrite(LED_BUILTIN, HIGH); }
-void timedOut() { digitalWrite(LED_BUILTIN, LOW); }
+void success() { digitalWrite(ledPin, HIGH); }
+void timedOut() { digitalWrite(ledPin, LOW); }
 
 void setup() {
   pinMode(inputPin, INPUT_PULLUP);
-  pinMode(LED_BUILTIN, OUTPUT);
-  digitalWrite(LED_BUILTIN, LOW);
+  pinMode(ledPin, OUTPUT);
+  digitalWrite(ledPin, LOW);
   TimeoutTask::Run(10000UL, pressed, success, timedOut);
 }
 
@@ -40,7 +46,7 @@ void loop() {}
 | --- | --- | --- |
 | Uno | Digital 4 to GND | Built-in LED, pin 13 |
 | ESP8266 NodeMCU | GPIO4 (D2) to GND | Board-defined `LED_BUILTIN` |
-| ESP32 | GPIO4 to GND | Board-defined `LED_BUILTIN`, if fitted |
+| ESP32 | GPIO4 to GND | `LED_BUILTIN`, or configurable GPIO2 fallback |
 
 Use the numeric GPIO number in the sketch. Some ESP boards have an active-low LED, so its visible state is inverted. Change `inputPin` if your board reserves GPIO4. Generate this illustration with `python tools/simulator/generate_wiring.py` from the repository root.
 
@@ -93,7 +99,7 @@ lib_deps = https://github.com/luisllamasbinaburo/Arduino-TimeoutTask.git
 | ESP32 | ESP32 Arduino core | CI compiles every example |
 | Other Arduino boards | Standard Arduino time functions | Intended portable; verify on your board |
 
-No third-party libraries are required. The Uno built-in LED and Serial Monitor are enough to try the examples. LED polarity can differ across boards.
+No third-party libraries are required. The Uno built-in LED and Serial Monitor are enough to try the examples. LED polarity can differ across boards. On cores without `LED_BUILTIN` (including generic ESP32), the LED examples use GPIO2 as a configurable fallback. Select a suitable output and attach an LED with a series resistor if your board has no built-in LED there.
 
 ## Tests and visualization
 
