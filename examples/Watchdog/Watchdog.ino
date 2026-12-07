@@ -1,29 +1,17 @@
-/***************************************************
-Copyright (c) 2017 Luis Llamas
-(www.luisllamas.es)
+#include <TimeoutTask.h>
 
-Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+// Demonstrates a bounded input check with the built-in LED as the output.
+// Connect digital pin 4 to GND to satisfy the condition; otherwise it times out.
+const int inputPin = 4;
+bool pressed() { return digitalRead(inputPin) == LOW; }
+void success() { digitalWrite(LED_BUILTIN, HIGH); }
+void timedOut() { digitalWrite(LED_BUILTIN, LOW); }
 
-Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License
- ****************************************************/
-
-#include "TimeoutTask.h"
-
-const int pinA = 8;
-const int pinB = 9;
-
-void moveActuator() {}
-
-void stopActuator() {}
-
-void setup()
-{
-  TimeoutTask::Run(10000,
-  []() { return digitalRead(pinA) && digitalRead(pinB); },
-  moveActuator,
-  stopActuator);
+void setup() {
+  pinMode(inputPin, INPUT_PULLUP);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  TimeoutTask::Run(10000UL, pressed, success, timedOut);
 }
 
-void loop()
-{
-}
+void loop() {}

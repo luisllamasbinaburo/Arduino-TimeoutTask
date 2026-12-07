@@ -1,109 +1,112 @@
-# Librería Arduino TimeoutTask
-Librería para Arduino que implementa una tarea que evalua una determinada condición durante un intervalo de microsegundos especificado por el usuario, y ejecuta acciones en función del resultado obtenido durante la espera. 
+# Arduino TimeoutTask
 
-Más información https://www.luisllamas.es/libreria-arduino-timeouttask/
+Poll a condition for a bounded microsecond interval, then call a success or timeout handler.
 
-## Instrucciones de uso
-La clase TimeoutTask está pensada para la ejecución de tareas costosas computacionalmente, sin que afecte al bucle de ejecución principal. 
+![Success and timeout callbacks traced from the real library](docs/images/timeline.svg)
 
-Por ejemplo en comunicaciones, podemos esperar una señal de inicio durante un breve periodo y, si se recibe la señal, iniciar el proceso de recepción/envío propiamente dicho. Otro ejemplo podría ser comprobar si el estado de unas entradas es el esperado, y en caso afirmativo realizar un cálculo o iniciar un actuador.
+[![CI](https://github.com/luisllamasbinaburo/Arduino-TimeoutTask/actions/workflows/ci.yml/badge.svg)](https://github.com/luisllamasbinaburo/Arduino-TimeoutTask/actions/workflows/ci.yml)
 
-Por otro lado, TimeoutTask también es útil para implementar de forma sencilla un watchdog. Por ejemplo, encender un motor durante un cierto tiempo, y esperar que alcance un pulsador de fin de carrera. En caso de sobrepasar un tiempo razonable, detener el motor por seguridad.
+TimeoutTask packages a short polling window into one call. It supports a reusable object and a static convenience function. Both use `micros()` and accept optional result callbacks.
 
-Una instancia TimeoutTask dispone de una condición y dos funciones de callback, `OkCallback` y `TimeoutCallback`. Al ejecutar la tarea, se evalúa la condición continuamente durante el tiempo especificado. Si en algún momento la condición es cierta, se ejecuta la función de `OkCallback`. Si, por el contrario, expira el tiempo de Timeout, se ejecuta la acción `TimeoutCallback` y se devuelve el flujo de control.
+**`Run()` blocks the caller while polling.** It does not schedule background work. Keep intervals and condition functions short when the rest of the application needs frequent servicing.
 
-Se dispone de dos formas de uso de la librería. Una es instanciar un objeto de la clase TimeoutTask, y llamar a su método `Run()`. La forma alternativa es llamar directamente al método estático `Run()`.
+## Quick start
 
+This complete sketch waits up to 10 milliseconds for an input to go low. On an Arduino Uno, connect digital pin 4 to GND to satisfy the condition. The built-in LED turns on when successful.
 
-### Uso como objeto
-La clase TimeoutTask puede instanciarse como un objeto a través de su constructor, y activarse con el método `Run()`.
-```c++
-// Constructor
-TimeoutTask(unsigned long timeout, bool(*conditionFunc)(), 
-	void(*okCallback)(), 
-	void(*timeoutCallback)())
-{
+```cpp
+#include <TimeoutTask.h>
+
+const int inputPin = 4;
+bool pressed() { return digitalRead(inputPin) == LOW; }
+void success() { digitalWrite(LED_BUILTIN, HIGH); }
+void timedOut() { digitalWrite(LED_BUILTIN, LOW); }
+
+void setup() {
+  pinMode(inputPin, INPUT_PULLUP);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  TimeoutTask::Run(10000UL, pressed, success, timedOut);
 }
 
-// Ejecuta la TimeoutTask
-void Run() const;
+void loop() {}
 ```
 
-### Uso como método estático
-Alternativamente, podemos ejecutar la TimeoutTask a través del método estático `Run()`.
+## Input wiring
 
-```c++
-static void Run(unsigned long timeout, ConditionFunc conditionFunc, CallbackAction okCallback, CallbackAction timeoutCallback);
+![GPIO 4 connected to GND with a jumper](docs/images/wiring.svg)
+
+| Board | Input connection | Result LED |
+| --- | --- | --- |
+| Uno | Digital 4 to GND | Built-in LED, pin 13 |
+| ESP8266 NodeMCU | GPIO4 (D2) to GND | Board-defined `LED_BUILTIN` |
+| ESP32 | GPIO4 to GND | Board-defined `LED_BUILTIN`, if fitted |
+
+Use the numeric GPIO number in the sketch. Some ESP boards have an active-low LED, so its visible state is inverted. Change `inputPin` if your board reserves GPIO4. Generate this illustration with `python tools/simulator/generate_wiring.py` from the repository root.
+
+## How it works
+
+`Run()` records `micros()` and repeatedly checks elapsed time before evaluating the condition. The first true result ends polling and invokes the success callback. If the interval expires, it invokes the timeout callback. Unsigned subtraction tolerates one clock rollover.
+
+A zero timeout calls the timeout callback without evaluating the condition. A null condition stays false. Either callback may be `nullptr`; no call is made for that result.
+
+The interval bounds the polling loop, not a blocking condition or callback. A condition can finish after the deadline and still return success because the clock is checked before invoking it. Callbacks run synchronously and their time is outside the polling window. The clock must keep advancing: do not call this code with interrupts disabled if your core's `micros()` depends on interrupts.
+
+## API reference
+
+Include `TimeoutTask.h`. Conditions have signature `bool condition()` and callbacks have signature `void callback()`.
+
+| API | Behavior |
+| --- | --- |
+| `TimeoutTask(unsigned long timeout, bool (*conditionFunc)(), void (*okCallback)(), void (*timeoutCallback)())` | Store an interval in microseconds and three function pointers |
+| `void Run() const` | Poll using the stored configuration |
+| `static void Run(unsigned long timeout, ConditionFunc conditionFunc, CallbackAction okCallback, CallbackAction timeoutCallback)` | Run directly without storing an object |
+
+`ConditionFunc` and `CallbackAction` are private aliases in the class; supply matching free functions or non-capturing lambdas. The library itself does not allocate memory. Use timeouts much shorter than the `unsigned long` clock period (about 71.6 minutes for a 32-bit microsecond clock).
+
+## Examples
+
+| Example | Demonstrates | Hardware |
+| --- | --- | --- |
+| [TimeoutTask](examples/TimeoutTask/TimeoutTask.ino) | Reusable object, complete 10-byte packet | Serial Monitor, 115200 baud |
+| [StaticTimeoutTask](examples/StaticTimeoutTask/StaticTimeoutTask.ino) | Static call with the same packet check | Serial Monitor, 115200 baud |
+| [Watchdog](examples/Watchdog/Watchdog.ino) | Bounded input check and LED result | Built-in LED, pin 4 to GND |
+
+The packet examples initialize Serial first and compare the available **byte count** against the buffer size. They wait only 50 ms after setup, so sending data later will time out; reset the board when testing. The Watchdog example demonstrates a software timeout in `setup()`; it is not an independent hardware watchdog.
+
+## Installation
+
+Download this repository as a ZIP and choose **Sketch > Include Library > Add .ZIP Library** in the Arduino IDE. Include the header shown in the quick start.
+
+For PlatformIO, use the repository directly:
+
+```ini
+lib_deps = https://github.com/luisllamasbinaburo/Arduino-TimeoutTask.git
 ```
 
+## Platforms
 
-## Ejemplos
-La librería Timeout Task incluye los siguientes ejemplos para ilustrar su uso.
-* TimeoutTask: Ejemplo como instancia actuando como Timeout
+| Target | Requirements | Validation |
+| --- | --- | --- |
+| Arduino Uno / AVR | Arduino core, C++11 | CI compiles every example |
+| ESP8266 NodeMCU | ESP8266 Arduino core | CI compiles every example |
+| ESP32 | ESP32 Arduino core | CI compiles every example |
+| Other Arduino boards | Standard Arduino time functions | Intended portable; verify on your board |
 
-```c++
-#include "TimeoutTask.h"
+No third-party libraries are required. The Uno built-in LED and Serial Monitor are enough to try the examples. LED polarity can differ across boards.
 
-const size_t dataLength = 10;
-int data[dataLength];
-const int bytesLengths = dataLength * sizeof data[0];
+## Tests and visualization
 
-TimeoutTask timeoutTask(50000,
-	[]() { return Serial.available() >= dataLength; },
-	[]() { Serial.readBytes(reinterpret_cast<byte*>(data), dataLength * sizeof data[0]); },
-	nullPtr);
+Native tests use a deterministic fake clock and compile the actual library sources. They cover timing boundaries, rollover and the regression cases fixed in 1.0.1.
 
-void setup()
-{
-	timeoutTask.Run();
-}
-
-void loop()
-{
-}
+```sh
+cmake -S extras/test -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-* StaticTimeOutTask: Ejemplo con método estático `Run()`
-```c++
-#include "TimeoutTask.h"
+See [the timeline simulator](tools/simulator/README.md) to regenerate the SVG from library execution. Hardware timing and electrical behavior still require a real board.
 
-const size_t dataLength = 10;
-int data[dataLength];
-const int bytesLengths = dataLength * sizeof data[0];
+## License
 
-void setup()
-{
-  TimeoutTask::Run(50000,
-	[]() { return Serial.available() >= dataLength; },
-	[]() { Serial.readBytes(reinterpret_cast<byte*>(data), dataLength * sizeof data[0]); },
-	[]() {});
-}
-
-void loop()
-{
-}
-```
-
-* Watchdog: Ejemplo como método estático actuando como Watchdog
-```c++
-#include "TimeoutTask.h"
-
-const int pinA = 8;
-const int pinB = 9;
-
-void moveActuator() {}
-
-void stopActuator() {}
-
-void setup()
-{
-  TimeoutTask::Run(10000,
-  []() { return digitalRead(pinA) && digitalRead(pinB); },
-  moveActuator,
-  stopActuator);
-}
-
-void loop()
-{
-}
-```
+[Apache-2.0](LICENSE), by [Luis Llamas](https://www.luisllamas.es/). See [CHANGELOG.md](CHANGELOG.md) for release changes.
