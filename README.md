@@ -2,7 +2,7 @@
 
 Poll a condition for a bounded microsecond interval, then call a success or timeout handler.
 
-![Success and timeout callbacks traced from the real library](docs/images/timeline.svg)
+![TimeoutTask — an Arduino library by Luis Llamas](docs/images/cover.svg)
 
 [![CI](https://github.com/luisllamasbinaburo/Arduino-TimeoutTask/actions/workflows/ci.yml/badge.svg)](https://github.com/luisllamasbinaburo/Arduino-TimeoutTask/actions/workflows/ci.yml)
 
@@ -51,6 +51,8 @@ void loop() {}
 Use the numeric GPIO number in the sketch. Some ESP boards have an active-low LED, so its visible state is inverted. Change `inputPin` if your board reserves GPIO4. Generate this illustration with `python tools/simulator/generate_wiring.py` from the repository root.
 
 ## How it works
+
+![Success and timeout callbacks traced from the real library](docs/images/timeline.svg)
 
 `Run()` records `micros()` and repeatedly checks elapsed time before evaluating the condition. The first true result ends polling and invokes the success callback. If the interval expires, it invokes the timeout callback. Unsigned subtraction tolerates one clock rollover.
 
